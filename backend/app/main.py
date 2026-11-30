@@ -6,12 +6,15 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from .database import engine
 from .schemas import EnrollmentCreate, CapacityUpdate  
 from fastapi.middleware.cors import CORSMiddleware
+from backend.app.section_filters import filter_sections
+from backend.app.demo_guard import demo_read_only_guard
 logger = logging.getLogger(__name__)
 app = FastAPI(
     title="CourseHub API",
     version="0.4.0",
     description="API thuc hanh Buoi 4 - transaction, locking va hieu nang",
 )
+app.middleware("http")(demo_read_only_guard)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
@@ -81,6 +84,7 @@ def get_course(course_code: str) -> dict[str, object]:
 
 @app.get("/sections")
 def list_sections(
+    course_code: str | None = None,
     available_only: bool = False,
 ) -> list[dict[str, object]]:
     sql = """
@@ -92,7 +96,11 @@ def list_sections(
     sql += " ORDER BY class_id"
     with engine.connect() as connection:
         rows = connection.execute(text(sql)).mappings().all()
-    return [dict(row) for row in rows]
+    return filter_sections(
+        rows,
+        course_code=course_code,
+        available_only=available_only,
+    )
 
 
 @app.get("/students/{student_id}/enrollments")
